@@ -18,8 +18,9 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
   - Picking (camera): no string line. `pickMotion()` measures the strum hand's vertical speed (index+middle tips) in hand-lengths/s and fires at the START of a flick, when speed crosses `SENS[st.sens]` (low 6 / med 4 / high 2.6). A direction reversal re-fires (alternate picking); slowing below 45% re-arms. Simulated: catches 18/19 sixteenths at 140 BPM at 20–30 fps, no false picks from slow movement.
   - Blur fallback: `checkBlur()` crops a box around the strum hand each video frame to 40×40 and measures gradient energy vs a learned sharp baseline. Blur > 0.45 fires a pick (opposite direction to the last) when the tracker missed it; blur > 0.3 also lowers the speed threshold. `fire()` de-duplicates within 60 ms.
   - On-screen: ring flash at the picking hand (blue = blur-triggered) and two tuning meters (pick speed, blur) above the panel.
-  - Touch mode still uses the swipe-across string via `track()` (`LINE_Y = 0.6`, ±1.5% band).
+  - Touch mode still uses the swipe-across string via `track()` at `lineY()` (0.6 of height, but kept 80 px above the controls panel), ±1.5% band.
 - **Touch mode:** pointer events on the canvas; neck half sets the note directly, strum half reuses `track()`.
+- **Audio unlock (iPhone):** `navigator.audioSession.type='playback'` (Safari 17+) so the silent switch doesn't mute; `unlock()` resumes the context + plays a silent sample inside a tap; any later tap re-unlocks if suspended. Start buttons and the Test sound button play a note so the user can confirm audio separately from tracking. Status shows "Sound is paused: tap the screen" if the context isn't running.
 - **Settings** persist in localStorage key `airgtr`.
 
 ## Known gaps / ideas

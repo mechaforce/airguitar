@@ -77,6 +77,7 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
     <div class="f">Strum hand<div class="seg" id="sideSeg"></div></div>
     <div class="f">Tone<div class="seg" id="toneSeg"></div></div>
     <div class="f">Pick sensitivity<div class="seg" id="sensSeg"></div></div>
+    <button class="btn" id="testBtn" type="button">Test sound</button>
     <button class="btn" id="calBtn" type="button">Calibrate reach</button>
     <button class="btn" id="swap" type="button">Touch mode</button>
   </div>
@@ -139,6 +140,7 @@ const SHAPES=[
 const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const TIPS=[[8,6],[12,10],[16,14],[20,18]];
 const LINE_Y=.6;
+let lineY=()=>H*LINE_Y; // touch string: kept above the controls panel (set below once the panel exists)
 const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
@@ -175,6 +177,17 @@ const nm=m=>pc(m)+(Math.floor(m/12)-1);
 
 /* ---------- audio ---------- */
 let ac,bus,cleanG,driveG,cache={},voices=[];
+// iPhone: Safari 17+ lets a page ask to play like media, so the ring/silent switch doesn't mute it.
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+// Must run inside a tap: resumes the context and plays a silent sample, which iOS needs to unlock sound.
+function unlock(){
+  initAudio();
+  try{ac.resume()}catch(e){}
+  try{const b=ac.createBuffer(1,1,ac.sampleRate),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start(0)}catch(e){}
+}
+// Any later tap re-wakes audio if the phone suspended it (calls, other apps, camera start).
+for(const ev of ['pointerdown','touchend','click'])document.addEventListener(ev,()=>{if(ac&&ac.state!=='running')unlock()},{passive:true});
+function testSound(){unlock();playNotes([midiOf(st.deg)],.9,1);hitT=performance.now();hitA=.9}
 function initAudio(){
   if(ac)return;
   ac=new (window.AudioContext||window.webkitAudioContext)();
@@ -279,7 +292,7 @@ function setDeg(d){
 
 /* ---------- strum detection (shared by camera + touch) ---------- */
 function track(o,y,now){
-  const L=LINE_Y*H,band=H*.015;
+  const L=lineY(),band=H*.015;
   const side=y<L-band?-1:y>L+band?1:0;
   if(side&&o.side&&side!==o.side){
     const dt=Math.max(16,now-o.t)/1000,v=Math.abs(y-o.y)/H/dt;
@@ -291,6 +304,7 @@ function track(o,y,now){
 
 /* ---------- canvas ---------- */
 const cv=$('#cv'),cx=cv.getContext('2d'),vid=$('#vid');
+lineY=()=>{const pt=$('#panel').offsetTop||H;return Math.max(H*.3,Math.min(H*LINE_Y,pt-80))};
 let W=0,H=0;
 function resize(){const r=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0)}
 const ro=new ResizeObserver(resize);ro.observe(cv);
@@ -425,10 +439,10 @@ function frame(now){
     lastVT=vid.currentTime;
     try{checkBlur(now)}catch(e){}
     try{processHands(lm.detectForVideo(vid,now).landmarks,now)}catch(e){}
-    if(now-lastStat>300){lastStat=now;const n=view.hands.length;status(n===0?'Show both hands':n===1?'One hand seen — show both':`Reach ${Math.round(clamp(1-(view.r-1)/(st.rMax-1))*100)}% up the neck`)}
+    if(now-lastStat>300){lastStat=now;const n=view.hands.length;status(ac&&ac.state!=='running'?'Sound is paused: tap the screen':n===0?'Show both hands':n===1?'One hand seen — show both':`Reach ${Math.round(clamp(1-(view.r-1)/(st.rMax-1))*100)}% up the neck`)}
   }
   cx.clearRect(0,0,W,H);
-  const R=st.side==='right',x0=R?W/2:0,x1=x0+W/2,L=LINE_Y*H;
+  const R=st.side==='right',x0=R?W/2:0,x1=x0+W/2,L=lineY();
   if(run==='touch'){
     const w=win(),n=w.count,cw=(W/2)/n,ch=new Set(chord(st.deg,shape()));
     cx.textAlign='center';cx.font='600 13px Archivo,sans-serif';
@@ -471,7 +485,7 @@ async function loadTracker(){
   status('Show both hands');
 }
 async function startCamera(){
-  initAudio();ac.resume();
+  unlock();testSound();
   status('Asking for camera…');
   let stream;
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false})}
@@ -487,7 +501,7 @@ async function startCamera(){
   else status('Show both hands');
 }
 function startTouch(){
-  initAudio();ac.resume();
+  unlock();testSound();
   if(vid.srcObject){vid.srcObject.getTracks().forEach(t=>t.stop());vid.srcObject=null}
   vid.hidden=true;run='touch';$('#intro').hidden=true;$('#swap').textContent='Use camera';$('#calBtn').hidden=true;
   status('Touch mode');
@@ -505,6 +519,7 @@ $('#startCam').onclick=startCamera;
 $('#startTouch').onclick=startTouch;
 $('#swap').onclick=()=>run==='touch'?startCamera():startTouch();
 $('#calBtn').onclick=calibrate;
+$('#testBtn').onclick=testSound;
 
 snap();renderControls();update();requestAnimationFrame(frame);
 }
