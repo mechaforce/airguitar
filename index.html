@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Air guitar</title>
+<meta name="claude:search" content="An air guitar instrument that watches both hands through the phone's front camera and plays plucked guitar notes. One hand strums across a glowing virtual string while the distance to the other hand picks the note on a scale, and the number of raised fingers adds intervals like thirds, power fifths and triads. Choose a key, major, minor or minor pentatonic, and a clean or overdriven tone; a touch mode works without a camera.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#170a0e;--ink:#f7efe7;--dim:#d0b3b9;--hot:#ff3d5a;--cool:#8fb8ff;--line:rgba(247,239,231,.2)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#stage{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#4a1220,var(--bg) 70%)}
+#vid,#cv{position:absolute;inset:0;width:100%;height:100%}
+#vid{object-fit:cover;transform:scaleX(-1);opacity:.8}
+#cv{touch-action:none}
+header{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 24px calc(env(safe-area-inset-left) + 16px);background:linear-gradient(#170a0ed9,transparent);pointer-events:none}
+h1{font:400 22px/1 Bungee,sans-serif;margin:0;color:var(--hot)}
+#status{margin:6px 0 0;font-size:13px;color:var(--dim)}
+#gear{pointer-events:auto;margin-top:8px;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:#ffffff12;font-size:13px}
+#readout{text-align:right}
+#note{display:block;font:400 clamp(36px,10vw,56px)/1 Bungee,sans-serif}
+#note.hit{animation:pop .22s ease-out}
+@keyframes pop{from{transform:scale(1.18);color:var(--hot)}}
+#chordName{font-size:14px;color:var(--dim)}
+#warn{position:absolute;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 96px);background:#2a1016f0;border:1px solid var(--hot);border-radius:12px;padding:10px 12px;font-size:14px;z-index:3}
+#warn button{float:right;border:0;background:none;font-size:20px;line-height:1;padding:0 0 4px 8px}
+#cal{position:absolute;inset:0;display:grid;place-items:center;font:400 26px/1.2 Bungee,sans-serif;text-align:center;padding:24px;background:#170a0ea6;z-index:4;pointer-events:none}
+</style>
+<main id="stage">
+<video id="vid" playsinline muted></video>
+<canvas id="cv"></canvas>
+<header>
+  <div><h1>Air guitar</h1><p id="status">Ready</p><button id="gear" type="button">Hide controls</button></div>
+  <div id="readout"><b id="note">E2</b><span id="chordName">Single note</span></div>
+</header>
+<div id="warn" hidden><button type="button" aria-label="Dismiss">×</button><span></span></div>
+<div id="cal" hidden></div>
+
+<style>
+#panel{position:absolute;left:0;right:0;bottom:0;padding:28px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);background:linear-gradient(transparent,#170a0ef2 28px);display:grid;gap:10px}
+#ribbon{display:flex;gap:3px}
+#ribbon.rev{flex-direction:row-reverse}
+#ribbon div{flex:1;text-align:center;font-size:12px;padding:7px 0;border-radius:5px;background:#ffffff14;color:var(--dim);white-space:nowrap;overflow:hidden}
+#ribbon div.oct{font-weight:800;color:var(--ink)}
+#ribbon div.ch{background:#ff3d5a66;color:var(--ink)}
+#ribbon div.on{background:var(--hot);color:#fff;font-weight:800}
+#chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#chips button{flex:none;min-height:44px;padding:4px 12px;border-radius:12px;border:1px solid var(--line);background:#ffffff10;text-align:left;line-height:1.2}
+#chips small{display:block;font-size:12px;color:var(--dim)}
+#chips button.on{background:var(--cool);border-color:var(--cool);color:#10131c}
+#chips button.on small{color:#10131c}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
+.f{display:grid;gap:2px;font-size:12px;color:var(--dim)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;color:var(--ink)}
+.seg button{border:0;background:transparent;padding:0 12px;min-height:44px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#2a1418;padding:0 12px;font-size:16px;color:var(--ink)}
+</style>
+<section id="panel">
+  <div id="ribbon"></div>
+  <div id="chips"></div>
+  <div class="row" id="ctl">
+    <label class="f">Key<select id="key"></select></label>
+    <div class="f">Scale<div class="seg" id="modeSeg"></div></div>
+    <div class="f">Strum hand<div class="seg" id="sideSeg"></div></div>
+    <div class="f">Tone<div class="seg" id="toneSeg"></div></div>
+    <button class="btn" id="calBtn" type="button">Calibrate reach</button>
+    <button class="btn" id="swap" type="button">Touch mode</button>
+  </div>
+</section>
+
+<style>
+#intro{position:absolute;inset:0;display:grid;place-items:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);background:var(--bg);z-index:5;overflow-y:auto}
+.card{max-width:480px;width:100%}
+.card svg{display:block;width:100%;height:auto;max-height:34vh;margin-bottom:8px}
+.card h2{font:400 clamp(40px,12vw,60px)/1.05 Bungee,sans-serif;margin:0 0 10px;color:var(--hot)}
+.card ol{padding-left:20px;margin:0 0 18px;color:var(--ink)}
+.card li{margin-bottom:6px}
+.card b{color:var(--hot)}
+.go{display:flex;flex-wrap:wrap;gap:10px}
+.go button{flex:1 1 180px;min-height:52px;border-radius:14px;border:1px solid var(--line);background:#ffffff12;font-weight:600;font-size:17px}
+.go .main{background:var(--hot);border-color:var(--hot);color:#fff}
+.card p{font-size:13px;color:var(--dim);margin:14px 0 0}
+</style>
+<div id="intro"><div class="card">
+  <svg viewBox="0 0 400 170" aria-hidden="true">
+    <g transform="rotate(-14 200 85)">
+      <rect x="150" y="70" width="240" height="22" rx="3" fill="#3a1a14"/>
+      <g stroke="#d0b3b9" stroke-width="2" opacity=".7"><line x1="190" y1="70" x2="190" y2="92"/><line x1="225" y1="70" x2="225" y2="92"/><line x1="258" y1="70" x2="258" y2="92"/><line x1="289" y1="70" x2="289" y2="92"/><line x1="318" y1="70" x2="318" y2="92"/><line x1="345" y1="70" x2="345" y2="92"/></g>
+      <rect x="380" y="62" width="22" height="38" rx="5" fill="#2a1016"/>
+      <path d="M40 81c0-38 30-56 62-46 18 6 30 8 50 0 26-10 40 18 40 46s-14 56-40 46c-20-8-32-6-50 0-32 10-62-8-62-46z" fill="#ff3d5a"/>
+      <circle cx="140" cy="81" r="16" fill="#170a0e"/>
+      <g stroke="#f7efe7" stroke-width="1.4"><line x1="70" y1="74" x2="400" y2="74"/><line x1="70" y1="79" x2="400" y2="79"/><line x1="70" y1="84" x2="400" y2="84"/><line x1="70" y1="89" x2="400" y2="89"/></g>
+    </g>
+    <g fill="#8fb8ff"><circle cx="300" cy="40" r="7"/><circle cx="318" cy="34" r="7"/><circle cx="336" cy="36" r="7"/></g>
+  </svg>
+  <h2>Air guitar</h2>
+  <ol>
+    <li>Prop your phone up and step back until both hands and your waist are in view.</li>
+    <li><b>Strum hand</b>: swipe across the glowing string.</li>
+    <li><b>Fretting hand</b>: move it toward your body for higher notes, out for lower.</li>
+    <li>Raise fingers on the fretting hand to add intervals: 1 = 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave.</li>
+  </ol>
+  <div class="go"><button class="main" id="startCam" type="button">Start camera</button><button id="startTouch" type="button">Touch mode</button></div>
+  <p>Turn your ringer on (iPhone silent switch mutes web audio). Touch mode: drag on the neck side to choose a note, swipe across the string on the other side.</p>
+</div></div>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const NS=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const NF=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const KEYS=['C','C♯/D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const MODES={major:{label:'Major',s:[0,2,4,5,7,9,11]},minor:{label:'Minor',s:[0,2,3,5,7,8,10]},pent:{label:'Min pent',s:[0,3,5,7,10]}};
+const SHAPES=[
+  {k:'Fist',name:'Single note',iv:[]},
+  {k:'1 finger',name:'+ 3rd',iv:[[3,4,2,5]]},
+  {k:'2 fingers',name:'Power 5th',iv:[[7,6,8]]},
+  {k:'3 fingers',name:'Triad',iv:[[3,4,2,5],[7,6,8]]},
+  {k:'Open hand',name:'5th + octave',iv:[[7,6,8],[12]]}];
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const TIPS=[[8,6],[12,10],[16,14],[20,18]];
+const LINE_Y=.6;
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+const st={key:4,mode:'pent',side:'right',tone:'drive',rMax:5,deg:0,p:0,fingers:0};
+try{Object.assign(st,JSON.parse(localStorage.getItem('airgtr')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('airgtr',JSON.stringify({key:st.key,mode:st.mode,side:st.side,tone:st.tone,rMax:st.rMax}))}catch(e){}};
+let run=null,lm=null,hitT=-1e9,hitA=0;
+const view={hands:[],picker:null,fret:null,r:0};
+
+/* ---------- music ---------- */
+const sc=()=>MODES[st.mode].s;
+const rootMidi=()=>40+((st.key-4+12)%12);
+const N=()=>sc().length*2+1;
+const midiOf=d=>{const s=sc(),L=s.length;return rootMidi()+12*Math.floor(d/L)+s[d%L]};
+const inScale=m=>sc().includes(((m-rootMidi())%12+12)%12);
+const chord=(d,f)=>{const m=midiOf(d),out=[m];for(const c of SHAPES[f].iv){const o=c.find(x=>inScale(m+x));out.push(m+(o??c[0]))}return out};
+const flats=()=>[5,10,3,8,1,6].includes(st.mode==='major'?st.key:(st.key+3)%12);
+const pc=m=>(flats()?NF:NS)[m%12];
+const nm=m=>pc(m)+(Math.floor(m/12)-1);
+
+/* ---------- audio ---------- */
+let ac,bus,cleanG,driveG,cache={},voices=[];
+function initAudio(){
+  if(ac)return;
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  bus=ac.createGain();
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;
+  const master=ac.createGain();master.gain.value=.9;
+  cleanG=ac.createGain();
+  const pre=ac.createGain();pre.gain.value=4;
+  const ws=ac.createWaveShaper(),c=new Float32Array(2048);
+  for(let i=0;i<2048;i++){const x=i/1023.5-1;c[i]=Math.tanh(x*3)}
+  ws.curve=c;ws.oversample='4x';
+  const mid=ac.createBiquadFilter();mid.type='peaking';mid.frequency.value=900;mid.gain.value=5;
+  const cab=ac.createBiquadFilter();cab.type='lowpass';cab.frequency.value=3400;cab.Q.value=.7;
+  driveG=ac.createGain();
+  bus.connect(cleanG);cleanG.connect(comp);
+  bus.connect(pre);pre.connect(ws);ws.connect(mid);mid.connect(cab);cab.connect(driveG);driveG.connect(comp);
+  comp.connect(master);master.connect(ac.destination);
+  setTone();
+}
+function setTone(){if(!ac)return;const d=st.tone==='drive';cleanG.gain.value=d?0:1;driveG.gain.value=d?.3:0}
+function ks(m){ // Karplus-Strong plucked string, cached per note
+  if(cache[m])return cache[m];
+  const sr=ac.sampleRate,f=440*2**((m-69)/12),len=Math.floor(sr*2.6);
+  const b=ac.createBuffer(1,len,sr),y=b.getChannelData(0);
+  const P=Math.max(2,Math.round(sr/f-.5));
+  let s=0;for(let i=0;i<=P;i++){s=s*.4+(Math.random()*2-1)*.6;y[i]=s}
+  const damp=.997-Math.max(0,m-50)*.00012;
+  for(let i=P+1;i<len;i++)y[i]=damp*.5*(y[i-P]+y[i-P-1]);
+  return cache[m]={b,r:(P+.5)/(sr/f)};
+}
+function playNotes(ms,vel,dir){
+  if(!ac)return;
+  const t=ac.currentTime+.005;
+  for(const v of voices){v.g.gain.cancelScheduledValues(t);v.g.gain.setValueAtTime(v.g.gain.value,t);v.g.gain.setTargetAtTime(0,t,.025);try{v.s.stop(t+.3)}catch(e){}}
+  voices=[];
+  const list=dir<0?[...ms].reverse():ms;
+  list.forEach((m,i)=>{
+    const k=ks(m),s=ac.createBufferSource(),g=ac.createGain();
+    s.buffer=k.b;s.playbackRate.value=k.r;g.gain.value=vel*.85/Math.sqrt(ms.length);
+    s.connect(g);g.connect(bus);s.start(t+i*.016);voices.push({s,g});
+  });
+}
+function strum(dir,vel){
+  playNotes(chord(st.deg,st.fingers),vel,dir);
+  hitT=performance.now();hitA=vel;
+  const n=$('#note');n.classList.remove('hit');void n.offsetWidth;n.classList.add('hit');
+}
+
+/* ---------- UI ---------- */
+function seg(id,opts,cur,fn){
+  const el=$(id);
+  el.innerHTML=opts.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===cur}">${l}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(b){fn(b.dataset.v);}};
+}
+function renderControls(){
+  $('#key').innerHTML=KEYS.map((k,i)=>`<option value="${i}"${i==st.key?' selected':''}>${k}</option>`).join('');
+  seg('#modeSeg',Object.entries(MODES).map(([k,v])=>[k,v.label]),st.mode,v=>{st.mode=v;st.deg=Math.min(st.deg,N()-1);st.p=st.deg;save();renderControls();update()});
+  seg('#sideSeg',[['left','Left'],['right','Right']],st.side,v=>{st.side=v;save();renderControls();update()});
+  seg('#toneSeg',[['clean','Clean'],['drive','Drive']],st.tone,v=>{st.tone=v;setTone();save();renderControls()});
+  $('#chips').innerHTML=SHAPES.map((s,i)=>`<button type="button" data-i="${i}"${i===st.fingers?' class="on"':''}>${s.name}<small>${s.k}</small></button>`).join('');
+}
+function update(){
+  const n=N(),ch=new Set(chord(st.deg,st.fingers)),L=sc().length;
+  const rb=$('#ribbon');rb.classList.toggle('rev',st.side==='left');
+  rb.innerHTML=Array.from({length:n},(_,d)=>{const m=midiOf(d);return `<div class="${d===st.deg?'on':ch.has(m)?'ch':''}${d%L===0?' oct':''}">${pc(m)}</div>`}).join('');
+  $('#note').textContent=nm(midiOf(st.deg));
+  $('#chordName').textContent=SHAPES[st.fingers].name;
+  for(const b of $('#chips').children)b.classList.toggle('on',+b.dataset.i===st.fingers);
+}
+$('#key').onchange=e=>{st.key=+e.target.value;save();update()};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(b){st.fingers=+b.dataset.i;update()}};
+$('#gear').onclick=()=>{const c=$('#ctl'),h=!c.hidden;c.hidden=h;$('#chips').hidden=h;$('#gear').textContent=h?'Show controls':'Hide controls'};
+$('#warn button').onclick=()=>$('#warn').hidden=true;
+const status=t=>$('#status').textContent=t;
+const warn=t=>{$('#warn span').textContent=t;$('#warn').hidden=false};
+
+function setPos(h,smooth){ // h: 0 = lowest, 1 = highest
+  const top=N()-1,target=clamp(h)*top;
+  if(!smooth){st.p=target}else st.p+=(target-st.p)*.4;
+  const d=Math.round(clamp(st.p,0,top));
+  if(d!==st.deg&&(!smooth||Math.abs(st.p-st.deg)>.7)){st.deg=d;update()}
+}
+
+/* ---------- strum detection (shared by camera + touch) ---------- */
+function track(o,y,now){
+  const L=LINE_Y*H,band=H*.025;
+  const side=y<L-band?-1:y>L+band?1:0;
+  if(side&&o.side&&side!==o.side){
+    const dt=Math.max(16,now-o.t)/1000,v=Math.abs(y-o.y)/H/dt;
+    strum(side>0?1:-1,clamp(v/2.2,.35,1));
+  }
+  if(side)o.side=side;
+  o.y=y;o.t=now;
+}
+
+/* ---------- canvas ---------- */
+const cv=$('#cv'),cx=cv.getContext('2d'),vid=$('#vid');
+let W=0,H=0;
+function resize(){const r=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0)}
+const ro=new ResizeObserver(resize);ro.observe(cv);
+function toScreen(p){const vw=vid.videoWidth||640,vh=vid.videoHeight||480,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;return{x:(W-dw)/2+(1-p.x)*dw,y:(H-dh)/2+p.y*dh}}
+
+/* ---------- camera hands ---------- */
+const pick={side:0,y:0,t:0};
+const fs={cand:0,c:0};
+function processHands(lms,now){
+  const vw=vid.videoWidth,vh=vid.videoHeight;
+  const hands=lms.map(l=>({s:l.map(toScreen),v:l.map(p=>({x:p.x*vw,y:p.y*vh}))})).sort((a,b)=>a.s[0].x-b.s[0].x);
+  let picker=null,fret=null;
+  const R=st.side==='right';
+  if(hands.length>=2){picker=R?hands[hands.length-1]:hands[0];fret=R?hands[0]:hands[hands.length-1]}
+  else if(hands.length===1){const h=hands[0];if((h.s[0].x>W/2)===R)picker=h;else fret=h}
+  Object.assign(view,{hands,picker,fret,r:0});
+  if(picker&&fret){
+    const size=(D(picker.v[0],picker.v[9])+D(fret.v[0],fret.v[9]))/2;
+    view.r=D(picker.v[9],fret.v[9])/size;
+    setPos(1-(view.r-1)/(st.rMax-1),true);
+  }
+  if(fret){
+    const v=fret.v,n=TIPS.filter(([t,p])=>D(v[t],v[0])>D(v[p],v[0])*1.12).length;
+    fret.ext=TIPS.map(([t,p])=>D(v[t],v[0])>D(v[p],v[0])*1.12);
+    if(n===fs.cand)fs.c++;else{fs.cand=n;fs.c=1}
+    if(fs.c>=3&&st.fingers!==n){st.fingers=n;update()}
+  }
+  if(picker)track(pick,picker.s[8].y,now);else pick.side=0;
+}
+
+/* ---------- touch mode ---------- */
+const ptrs=new Map();
+function onPtr(e){
+  if(run!=='touch')return;
+  const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,R=st.side==='right';
+  let p=ptrs.get(e.pointerId);
+  if(!p){if(e.type!=='pointerdown')return;p={zone:(x>W/2)===R?'s':'n',side:0,y,t:e.timeStamp,x};ptrs.set(e.pointerId,p);try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+  p.x=x;p.cy=y;
+  if(p.zone==='n')setPos(R?x/(W/2):(W-x)/(W/2),false);
+  else track(p,y,e.timeStamp);
+}
+cv.addEventListener('pointerdown',onPtr);cv.addEventListener('pointermove',onPtr);
+const endPtr=e=>ptrs.delete(e.pointerId);
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+
+/* ---------- draw loop ---------- */
+let lastVT=-1,lastStat=0;
+function drawHand(h,col,isFret){
+  cx.strokeStyle=col;cx.lineWidth=3;cx.beginPath();
+  for(const[a,b]of BONES){cx.moveTo(h.s[a].x,h.s[a].y);cx.lineTo(h.s[b].x,h.s[b].y)}
+  cx.stroke();cx.fillStyle=col;
+  h.s.forEach((p,i)=>{let r=3.5;if(isFret&&h.ext){const k=TIPS.findIndex(t=>t[0]===i);if(k>=0&&h.ext[k])r=9}if(!isFret&&i===8)r=9;cx.beginPath();cx.arc(p.x,p.y,r,0,7);cx.fill()});
+}
+function frame(now){
+  if(run==='camera'&&lm&&vid.readyState>=2&&vid.currentTime!==lastVT){
+    lastVT=vid.currentTime;
+    try{processHands(lm.detectForVideo(vid,now).landmarks,now)}catch(e){}
+    if(now-lastStat>300){lastStat=now;const n=view.hands.length;status(n===0?'Show both hands':n===1?'One hand seen — show both':`Reach ${Math.round(clamp(1-(view.r-1)/(st.rMax-1))*100)}% up the neck`)}
+  }
+  cx.clearRect(0,0,W,H);
+  const R=st.side==='right',x0=R?W/2:0,x1=x0+W/2,L=LINE_Y*H;
+  if(run==='touch'){
+    const n=N(),nx0=R?0:W/2,cw=(W/2)/n,ch=new Set(chord(st.deg,st.fingers));
+    for(let d=0;d<n;d++){
+      const cxp=R?nx0+d*cw:W-(d+1)*cw,m=midiOf(d);
+      cx.fillStyle=d===st.deg?'#ff3d5a88':ch.has(m)?'#ff3d5a33':d%2?'#ffffff08':'#ffffff12';
+      cx.fillRect(cxp,0,cw,H);
+    }
+    cx.fillStyle='#d0b3b9';cx.font='600 13px Archivo,sans-serif';cx.textAlign='center';
+    cx.fillText('neck — drag here',R?W/4:W*.75,H*.22);
+    cx.fillText('strum — swipe across',R?W*.75:W/4,L-34);
+    for(const p of ptrs.values()){cx.fillStyle=p.zone==='n'?'#8fb8ff':'#ff3d5a';cx.beginPath();cx.arc(p.x,p.cy??p.y,18,0,7);cx.fill()}
+  }
+  const age=(now-hitT)/1000,amp=hitA*16*Math.exp(-age*5);
+  cx.save();cx.shadowColor='#ff3d5a';cx.shadowBlur=14+amp;cx.strokeStyle='#ff3d5a';cx.lineWidth=3;cx.beginPath();
+  for(let x=x0;x<=x1+1;x+=5){const u=(x-x0)/(x1-x0),y=L+amp*Math.sin(u*Math.PI)*Math.sin(age*95);x===x0?cx.moveTo(x,y):cx.lineTo(x,y)}
+  cx.stroke();cx.restore();
+  if(run==='camera'){
+    const{picker,fret}=view;
+    if(picker&&fret){cx.setLineDash([6,8]);cx.strokeStyle='#f7efe766';cx.lineWidth=2;cx.beginPath();cx.moveTo(picker.s[9].x,picker.s[9].y);cx.lineTo(fret.s[9].x,fret.s[9].y);cx.stroke();cx.setLineDash([])}
+    for(const h of view.hands)drawHand(h,h===picker?'#ff3d5a':h===fret?'#8fb8ff':'#f7efe7',h===fret);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start ---------- */
+async function loadTracker(){
+  status('Loading hand tracker…');
+  const {HandLandmarker,FilesetResolver}=await import(MP+'/vision_bundle.mjs');
+  const files=await FilesetResolver.forVisionTasks(MP+'/wasm');
+  const opts=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+  try{lm=await HandLandmarker.createFromOptions(files,opts('GPU'))}catch(e){lm=await HandLandmarker.createFromOptions(files,opts('CPU'))}
+  status('Show both hands');
+}
+async function startCamera(){
+  initAudio();ac.resume();
+  status('Asking for camera…');
+  let stream;
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false})}
+  catch(e){
+    startTouch();
+    warn('The camera is blocked here, so touch mode is on. To play with the camera, open the app file directly in your phone browser over https.');
+    return;
+  }
+  vid.srcObject=stream;vid.hidden=false;
+  try{await vid.play()}catch(e){}
+  run='camera';$('#intro').hidden=true;$('#swap').textContent='Touch mode';$('#calBtn').hidden=false;
+  if(!lm){try{await loadTracker()}catch(e){status('Hand tracker failed to load');warn('Couldn\'t load the hand tracker (needs internet access to cdn.jsdelivr.net and storage.googleapis.com). Touch mode still works.')}}
+  else status('Show both hands');
+}
+function startTouch(){
+  initAudio();ac.resume();
+  if(vid.srcObject){vid.srcObject.getTracks().forEach(t=>t.stop());vid.srcObject=null}
+  vid.hidden=true;run='touch';$('#intro').hidden=true;$('#swap').textContent='Use camera';$('#calBtn').hidden=true;
+  status('Touch mode');
+}
+async function calibrate(){
+  const el=$('#cal');el.hidden=false;let max=0;
+  for(let i=3;i>0;i--){el.textContent=`Stretch your fretting arm all the way out… ${i}`;await sleep(1000)}
+  el.textContent='Hold it…';
+  const end=performance.now()+1500;
+  while(performance.now()<end){if(view.r)max=Math.max(max,view.r);await sleep(40)}
+  el.hidden=true;
+  if(max>2){st.rMax=max*.95;save();status('Reach calibrated')}else warn('Couldn\'t see both hands clearly. Step back and try again.');
+}
+$('#startCam').onclick=startCamera;
+$('#startTouch').onclick=startTouch;
+$('#swap').onclick=()=>run==='touch'?startCamera():startTouch();
+$('#calBtn').onclick=calibrate;
+
+renderControls();update();requestAnimationFrame(frame);
+}
+</script>
+</body></html>
