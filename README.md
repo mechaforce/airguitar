@@ -4,7 +4,8 @@ A camera-controlled air guitar that runs in a phone browser. Prop the phone up, 
 
 - **Strum hand:** your index fingertip crossing the glowing string plays a note. Down and up strums both count; faster swipes are louder.
 - **Fretting hand:** distance to the strum hand picks the note on the scale (closer = higher, two octaves). Distance is measured in hand-lengths, so it works near or far. "Calibrate reach" records your full arm stretch.
-- **Fingers for intervals:** fist = single note, 1 finger = + 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave. Intervals snap to the chosen scale.
+- **Lead mode (default):** built for runs and solos. Distance covers one octave in big zones, drawn as "frets" in the air between your hands. Fist = low octave, open hand = high octave. Hammer-ons: change notes within 1.5 s of a pick and the new note sounds without picking.
+- **Rhythm mode — fingers for intervals:** fist = single note, 1 finger = + 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave. Intervals snap to the chosen scale.
 - **Settings:** 12 keys; Major, Minor, Minor pentatonic; left- or right-hand strum; clean or overdrive tone.
 - **Touch mode:** works without a camera (drag on the neck side, swipe across the string on the other).
 
