@@ -32,4 +32,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 
 ## Testing
 
+Live build: https://mechaforce.github.io/airguitar/ (GitHub Pages from `main`). After every push, post this link in the reply so the user can open it on their phone.
+
+
 Camera needs https or localhost: `npx serve .`. Claude artifact previews block the camera (touch mode only).
