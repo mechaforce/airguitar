@@ -12,7 +12,7 @@ A camera-controlled air guitar that runs in a phone browser. Prop the phone up, 
 
 The camera needs https (or localhost).
 
-- **Phone:** enable GitHub Pages (Settings → Pages → deploy from `main`, root), then open `https://mechaforce.github.io/air-guitar/`.
+- **Phone:** enable GitHub Pages (Settings → Pages → deploy from `main`, root), then open `https://mechaforce.github.io/airguitar/`.
 - **Local:** `npx serve .` and open `http://localhost:3000`.
 
 On iPhone, turn off the silent switch or web audio stays muted.
