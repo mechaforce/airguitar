@@ -70,11 +70,13 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
   <div id="chips"></div>
   <div class="row" id="ctl">
     <div class="f">Play<div class="seg" id="playSeg"></div></div>
+    <div class="f" id="fingF">Fingers pick<div class="seg" id="fingSeg"></div></div>
     <div class="f" id="legF">Hammer-ons<div class="seg" id="legSeg"></div></div>
     <label class="f">Key<select id="key"></select></label>
     <div class="f">Scale<div class="seg" id="modeSeg"></div></div>
     <div class="f">Strum hand<div class="seg" id="sideSeg"></div></div>
     <div class="f">Tone<div class="seg" id="toneSeg"></div></div>
+    <div class="f">Pick sensitivity<div class="seg" id="sensSeg"></div></div>
     <button class="btn" id="calBtn" type="button">Calibrate reach</button>
     <button class="btn" id="swap" type="button">Touch mode</button>
   </div>
@@ -108,9 +110,9 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
   <h2>Air guitar</h2>
   <ol>
     <li>Prop your phone up and step back until both hands and your waist are in view.</li>
-    <li><b>Strum hand</b>: swipe across the glowing string.</li>
+    <li><b>Strum hand</b>: flick up or down anywhere. Each quick flick plays a note, and harder flicks are louder and brighter.</li>
     <li><b>Fretting hand</b>: move it toward your body for higher notes, out for lower. Note "frets" appear in the air between your hands.</li>
-    <li><b>Lead</b>: fist = low octave, open hand = high octave. Change notes right after a pick and they sound as hammer-ons, so runs don't need a pick on every note.</li>
+    <li><b>Lead</b>: hand distance picks a position; each raised finger moves up one scale step, like a fretting hand. Change notes right after a pick and they sound as hammer-ons, so runs don't need a pick on every note.</li>
     <li><b>Rhythm</b>: raise fingers to add intervals: 1 = 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave.</li>
   </ol>
   <div class="go"><button class="main" id="startCam" type="button">Start camera</button><button id="startTouch" type="button">Touch mode</button></div>
@@ -141,9 +143,9 @@ const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 const LEAD=[{k:'Fist',name:'Low octave'},{k:'Open hand',name:'High octave'}];
-const st={key:4,mode:'pent',side:'right',tone:'drive',rMax:5,play:'lead',legato:'on',deg:0,p:0,fingers:0,oct:0};
+const st={key:4,mode:'pent',side:'right',tone:'drive',rMax:5,play:'lead',fing:'notes',legato:'on',sens:'med',i:0,deg:0,p:0,fingers:0,oct:0};
 try{Object.assign(st,JSON.parse(localStorage.getItem('airgtr')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('airgtr',JSON.stringify({key:st.key,mode:st.mode,side:st.side,tone:st.tone,rMax:st.rMax,play:st.play,legato:st.legato}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('airgtr',JSON.stringify({key:st.key,mode:st.mode,side:st.side,tone:st.tone,rMax:st.rMax,play:st.play,legato:st.legato,sens:st.sens,fing:st.fing}))}catch(e){}};
 let run=null,lm=null,hitT=-1e9,hitA=0;
 const view={hands:[],picker:null,fret:null,r:0};
 
@@ -152,7 +154,17 @@ const sc=()=>MODES[st.mode].s;
 const rootMidi=()=>40+((st.key-4+12)%12);
 const N=()=>sc().length*2+1;
 // Notes reachable by hand distance. Lead: one octave (+ top root) per window, fist/open hand picks the window.
-const win=()=>st.play==='lead'?{base:st.oct*sc().length,count:sc().length+1}:{base:0,count:N()};
+// Zones the hand distance picks. deg = base + zone*step + finger offset.
+//  lead + fingers=notes : a few big positions 2 scale steps apart; each raised finger adds one scale step (like a fretting box)
+//  lead + fingers=octave: one octave of single-note zones; fist/open hand picks the octave
+//  rhythm               : full 2 octaves, fingers pick chord shapes
+const fingerNotes=()=>st.play==='lead'&&st.fing==='notes';
+const win=()=>{const L=sc().length,n=N();
+  if(st.play!=='lead')return{base:0,count:n,step:1};
+  if(st.fing==='notes')return{base:0,count:Math.floor((n-5)/2)+1,step:2};
+  return{base:st.oct*L,count:L+1,step:1}};
+const zoneRoot=i=>{const w=win();return w.base+i*w.step};
+const off=()=>fingerNotes()?Math.min(st.fingers,4):0;
 const shape=()=>st.play==='lead'?0:st.fingers;
 const midiOf=d=>{const s=sc(),L=s.length;return rootMidi()+12*Math.floor(d/L)+s[d%L]};
 const inScale=m=>sc().includes(((m-rootMidi())%12+12)%12);
@@ -202,7 +214,8 @@ function playNotes(ms,vel,dir){
   list.forEach((m,i)=>{
     const k=ks(m),s=ac.createBufferSource(),g=ac.createGain();
     s.buffer=k.b;s.playbackRate.value=k.r;g.gain.value=vel*.85/Math.sqrt(ms.length);
-    s.connect(g);g.connect(bus);s.start(t+i*.016);voices.push({s,g});
+    const tf=ac.createBiquadFilter();tf.type='lowpass';tf.frequency.value=900+vel*vel*6000; // harder pick = brighter
+    s.connect(tf);tf.connect(g);g.connect(bus);s.start(t+i*.016);voices.push({s,g});
   });
 }
 let tPl=-1e9,vPl=0; // last pick time + velocity, for legato
@@ -222,34 +235,39 @@ function renderControls(){
   $('#key').innerHTML=KEYS.map((k,i)=>`<option value="${i}"${i==st.key?' selected':''}>${k}</option>`).join('');
   seg('#playSeg',[['lead','Lead'],['rhythm','Rhythm']],st.play,v=>{st.play=v;snap();save();renderControls();update()});
   seg('#legSeg',[['on','On'],['off','Off']],st.legato,v=>{st.legato=v;save();renderControls()});
-  $('#legF').hidden=st.play!=='lead';
+  seg('#fingSeg',[['notes','Notes'],['octave','Octave']],st.fing,v=>{st.fing=v;snap();save();renderControls();update()});
+  $('#legF').hidden=$('#fingF').hidden=st.play!=='lead';
   seg('#modeSeg',Object.entries(MODES).map(([k,v])=>[k,v.label]),st.mode,v=>{st.mode=v;snap();save();renderControls();update()});
   seg('#sideSeg',[['left','Left'],['right','Right']],st.side,v=>{st.side=v;save();renderControls();update()});
   seg('#toneSeg',[['clean','Clean'],['drive','Drive']],st.tone,v=>{st.tone=v;setTone();save();renderControls()});
-  $('#chips').innerHTML=(st.play==='lead'?LEAD:SHAPES).map((s,i)=>`<button type="button" data-i="${i}">${s.name}<small>${s.k}</small></button>`).join('');
+  seg('#sensSeg',[['low','Low'],['med','Med'],['high','High']],st.sens,v=>{st.sens=v;save();renderControls()});
 }
 function update(){
-  const n=N(),ch=new Set(chord(st.deg,shape())),L=sc().length,w=win(),lead=st.play==='lead',sel=lead?st.oct:st.fingers;
+  const n=N(),ch=new Set(chord(st.deg,shape())),L=sc().length,w=win(),lead=st.play==='lead',fn=fingerNotes(),sel=lead&&!fn?st.oct:st.fingers;
+  const lo=fn?zoneRoot(st.i):w.base,hi=fn?lo+4:w.base+w.count-1;
+  const chips=fn?SHAPES.map((s,k)=>({k:s.k,name:pc(midiOf(Math.min(lo+k,n-1)))})):lead?LEAD:SHAPES;
+  $('#chips').innerHTML=chips.map((s,i)=>`<button type="button" data-i="${i}">${s.name}<small>${s.k}</small></button>`).join('');
   const rb=$('#ribbon');rb.classList.toggle('rev',st.side==='left');
-  rb.innerHTML=Array.from({length:n},(_,d)=>{const m=midiOf(d),out=d<w.base||d>=w.base+w.count;return `<div class="${d===st.deg?'on':ch.has(m)?'ch':''}${d%L===0?' oct':''}${out?' out':''}">${pc(m)}</div>`}).join('');
+  rb.innerHTML=Array.from({length:n},(_,d)=>{const m=midiOf(d),out=d<lo||d>hi;return `<div class="${d===st.deg?'on':ch.has(m)?'ch':''}${d%L===0?' oct':''}${out?' out':''}">${pc(m)}</div>`}).join('');
   $('#note').textContent=nm(midiOf(st.deg));
-  $('#chordName').textContent=lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
+  $('#chordName').textContent=fn?`Lead · position ${st.i+1}`:lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
   for(const b of $('#chips').children)b.classList.toggle('on',+b.dataset.i===sel);
 }
-function snap(){const w=win();st.p=clamp(st.p,0,w.count-1);st.deg=w.base+Math.round(st.p)}
-function setOct(o){if(o===st.oct)return;st.oct=o;const w=win();setDeg(w.base+Math.round(clamp(st.p,0,w.count-1)));update()}
+function snap(){const w=win();st.p=clamp(st.p,0,w.count-1);st.i=Math.round(st.p);st.deg=clamp(zoneRoot(st.i)+off(),0,N()-1)}
+function recalc(){setDeg(clamp(zoneRoot(st.i)+off(),0,N()-1));update()}
+function setOct(o){if(o===st.oct)return;st.oct=o;recalc()}
 $('#key').onchange=e=>{st.key=+e.target.value;save();update()};
-$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(st.play==='lead')setOct(i);else st.fingers=i;update()};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(st.play==='lead'&&!fingerNotes())setOct(i);else{st.fingers=i;recalc()}update()};
 $('#gear').onclick=()=>{const c=$('#ctl'),h=!c.hidden;c.hidden=h;$('#chips').hidden=h;$('#gear').textContent=h?'Show controls':'Hide controls'};
 $('#warn button').onclick=()=>$('#warn').hidden=true;
 const status=t=>$('#status').textContent=t;
 const warn=t=>{$('#warn span').textContent=t;$('#warn').hidden=false};
 
 function setPos(h,smooth){ // h: 0 = lowest, 1 = highest in the current window; st.p is window-relative
-  const {base,count}=win(),top=count-1,target=clamp(h)*top;
+  const {count}=win(),top=count-1,target=clamp(h)*top;
   st.p=smooth?st.p+(target-st.p)*.6:target;
-  const i=Math.round(clamp(st.p,0,top)),cur=st.deg-base;
-  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>.62))setDeg(base+i);
+  const i=Math.round(clamp(st.p,0,top)),cur=st.i;
+  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>.62)){st.i=i;recalc()}
 }
 function setDeg(d){
   if(d===st.deg)return;
@@ -278,8 +296,58 @@ function resize(){const r=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.
 const ro=new ResizeObserver(resize);ro.observe(cv);
 function toScreen(p){const vw=vid.videoWidth||640,vh=vid.videoHeight||480,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;return{x:(W-dw)/2+(1-p.x)*dw,y:(H-dh)/2+p.y*dh}}
 
+/* ---------- camera picking: motion onset (no string line) + motion-blur fallback ---------- */
+// Speeds are in hand-lengths per second, so they work at any distance from the camera.
+const SENS={low:6,med:4,high:2.6};
+const pk={y:0,t:0,armed:true,dir:0,last:-1e9,sp:0,x:0,py:0};
+const blur={v:0,base:0,armed:true,box:null,seen:-1e9};
+let flash={t:-1e9,src:''};
+function fire(dir,vel,now,src){
+  if(now-pk.last<60)return; // one stroke never fires twice
+  pk.last=now;pk.dir=dir;pk.armed=false;blur.armed=false;
+  strum(dir,vel);flash={t:now,src};
+}
+// Fires at the START of a flick (as soon as speed crosses the threshold), not when the stroke ends,
+// which hides some of the camera + tracker lag. Alternate picking works because a reversal re-fires.
+function pickMotion(h,now){
+  const y=(h.s[8].y+h.s[12].y)/2,size=D(h.s[0],h.s[9])||1;
+  pk.x=h.s[9].x;pk.py=h.s[9].y;
+  if(pk.t&&now>pk.t){
+    const vy=(y-pk.y)/size/((now-pk.t)/1000),sp=Math.abs(vy),dir=vy>0?1:-1;
+    const on=SENS[st.sens]*(blur.v>.3?.7:1); // blur means fast motion: lower the bar
+    pk.sp=sp;
+    if(sp>on&&(pk.armed||dir!==pk.dir))fire(dir,clamp(sp/(on*3),.35,1),now,'motion');
+    if(sp<on*.45)pk.armed=true;
+  }
+  pk.y=y;pk.t=now;
+}
+// Motion blur: a fast pick smears the hand, so sharpness in a box around the picking hand drops.
+// That catches strokes even when the tracker loses the hand mid-stroke.
+const bc=document.createElement('canvas');bc.width=bc.height=40;
+const bx=bc.getContext('2d',{willReadFrequently:true});
+function setBox(h,now){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const p of h.v){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}
+  const m=Math.max(x1-x0,y1-y0)*.5;
+  blur.box=[x0-m,y0-m,x1-x0+2*m,y1-y0+2*m];blur.seen=now;
+}
+function checkBlur(now){
+  const b=blur.box,vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!b||now-blur.seen>400||!vw){blur.v=0;return}
+  const x=clamp(b[0],0,vw-8),y=clamp(b[1],0,vh-8),w=Math.min(b[2],vw-x),h=Math.min(b[3],vh-y);
+  if(w<8||h<8)return;
+  bx.drawImage(vid,x,y,w,h,0,0,40,40);
+  const d=bx.getImageData(0,0,40,40).data;let g=0;
+  for(let j=1;j<39;j++)for(let i=1;i<39;i++){const k=(j*40+i)*4+1,gx=d[k+4]-d[k-4],gy=d[k+160]-d[k-160];g+=gx*gx+gy*gy}
+  g/=38*38;
+  if(!blur.base)blur.base=g;
+  blur.v=clamp(1-g/blur.base);
+  blur.base+=(g-blur.base)*(blur.v<.25?.05:.005); // learn "sharp" mostly while the hand is still
+  if(blur.v>.45&&blur.armed&&now-pk.last>80)fire(-pk.dir||1,.75,now,'blur');
+  if(blur.v>.45)blur.armed=false;else if(blur.v<.25)blur.armed=true;
+}
+
 /* ---------- camera hands ---------- */
-const pick={side:0,y:0,t:0};
 const fs={cand:0,c:0};
 function processHands(lms,now){
   const vw=vid.videoWidth,vh=vid.videoHeight;
@@ -298,12 +366,13 @@ function processHands(lms,now){
     const v=fret.v,n=TIPS.filter(([t,p])=>D(v[t],v[0])>D(v[p],v[0])*1.12).length;
     fret.ext=TIPS.map(([t,p])=>D(v[t],v[0])>D(v[p],v[0])*1.12);
     if(n===fs.cand)fs.c++;else{fs.cand=n;fs.c=1}
-    if(fs.c>=3){
-      if(st.play==='lead'){if(n>=3)setOct(1);else if(n<=1)setOct(0)} // 2 fingers = keep current octave
+    if(fs.c>=(fingerNotes()?2:3)){ // finger-notes reacts faster: 2 stable frames
+      if(fingerNotes()){if(st.fingers!==n){st.fingers=n;recalc()}} // changing fingers after a pick = hammer-on
+      else if(st.play==='lead'){if(n>=3)setOct(1);else if(n<=1)setOct(0)} // 2 fingers = keep current octave
       else if(st.fingers!==n){st.fingers=n;update()}
     }
   }
-  if(picker)track(pick,picker.s[8].y,now);else pick.side=0;
+  if(picker){setBox(picker,now);pickMotion(picker,now)}else pk.t=0;
 }
 
 /* ---------- touch mode ---------- */
@@ -333,20 +402,28 @@ function drawHand(h,col,isFret){
 function drawFrets(picker,fret){
   const a=picker.s[9],b=fret.s[9],len=D(a,b);if(len<10)return;
   const ux=(b.x-a.x)/len,uy=(b.y-a.y)/len,size=(D(picker.s[0],picker.s[9])+D(fret.s[0],fret.s[9]))/2;
-  const {base,count}=win(),top=Math.max(1,count-1);
+  const {count}=win(),top=Math.max(1,count-1);
   const at=i=>{const r=1+(1-i/top)*(st.rMax-1);return{x:a.x+ux*r*size,y:a.y+uy*r*size}}; // index → screen point
   cx.strokeStyle='#f7efe733';cx.lineWidth=2;cx.beginPath();const p0=at(-.5),p1=at(top+.5);cx.moveTo(p0.x,p0.y);cx.lineTo(p1.x,p1.y);cx.stroke();
   cx.textAlign='center';cx.font='700 14px Archivo,sans-serif';
   for(let i=0;i<=top;i++){
-    const e=at(i+.5),c=at(i),on=base+i===st.deg;
+    const e=at(i+.5),c=at(i),on=i===st.i;
     if(i<top){cx.strokeStyle='#f7efe780';cx.lineWidth=2;cx.beginPath();cx.moveTo(e.x-uy*16,e.y+ux*16);cx.lineTo(e.x+uy*16,e.y-ux*16);cx.stroke()}
     cx.fillStyle=on?'#ff3d5a':'#170a0eaa';cx.beginPath();cx.arc(c.x,c.y,on?17:13,0,7);cx.fill();
-    cx.fillStyle='#f7efe7';cx.fillText(pc(midiOf(base+i)),c.x,c.y+5);
+    cx.fillStyle='#f7efe7';cx.fillText(pc(midiOf(zoneRoot(i))),c.x,c.y+5);
   }
+}
+// Tuning meters: pick speed vs threshold, and blur vs trigger level.
+function drawMeters(){
+  const x=16,y=H-(($('#panel').offsetHeight||0)+40),w=Math.min(140,W*.35),on=SENS[st.sens];
+  const bar=(yy,v,t,col,label)=>{cx.fillStyle='#ffffff22';cx.fillRect(x,yy,w,6);cx.fillStyle=col;cx.fillRect(x,yy,w*clamp(v),6);cx.fillStyle='#f7efe7';cx.fillRect(x+w*t-1,yy-3,2,12);cx.font='600 11px Archivo,sans-serif';cx.textAlign='left';cx.fillText(label,x+w+8,yy+7)};
+  bar(y,pk.sp/(on*2),.5,'#ff3d5a','pick speed');
+  bar(y+16,blur.v,.45,'#8fb8ff','blur');
 }
 function frame(now){
   if(run==='camera'&&lm&&vid.readyState>=2&&vid.currentTime!==lastVT){
     lastVT=vid.currentTime;
+    try{checkBlur(now)}catch(e){}
     try{processHands(lm.detectForVideo(vid,now).landmarks,now)}catch(e){}
     if(now-lastStat>300){lastStat=now;const n=view.hands.length;status(n===0?'Show both hands':n===1?'One hand seen — show both':`Reach ${Math.round(clamp(1-(view.r-1)/(st.rMax-1))*100)}% up the neck`)}
   }
@@ -356,8 +433,8 @@ function frame(now){
     const w=win(),n=w.count,cw=(W/2)/n,ch=new Set(chord(st.deg,shape()));
     cx.textAlign='center';cx.font='600 13px Archivo,sans-serif';
     for(let i=0;i<n;i++){
-      const d=w.base+i,cxp=R?i*cw:W-(i+1)*cw,m=midiOf(d);
-      cx.fillStyle=d===st.deg?'#ff3d5a88':ch.has(m)?'#ff3d5a33':i%2?'#ffffff08':'#ffffff12';
+      const d=zoneRoot(i),cxp=R?i*cw:W-(i+1)*cw,m=midiOf(d);
+      cx.fillStyle=i===st.i?'#ff3d5a88':ch.has(m)?'#ff3d5a33':i%2?'#ffffff08':'#ffffff12';
       cx.fillRect(cxp,0,cw,H);
       cx.fillStyle='#f7efe7aa';cx.fillText(pc(m),cxp+cw/2,H*.3);
     }
@@ -366,14 +443,20 @@ function frame(now){
     cx.fillText('strum — swipe across',R?W*.75:W/4,L-34);
     for(const p of ptrs.values()){cx.fillStyle=p.zone==='n'?'#8fb8ff':'#ff3d5a';cx.beginPath();cx.arc(p.x,p.cy??p.y,18,0,7);cx.fill()}
   }
-  const age=(now-hitT)/1000,amp=hitA*16*Math.exp(-age*5);
-  cx.save();cx.shadowColor='#ff3d5a';cx.shadowBlur=14+amp;cx.strokeStyle='#ff3d5a';cx.lineWidth=3;cx.beginPath();
-  for(let x=x0;x<=x1+1;x+=5){const u=(x-x0)/(x1-x0),y=L+amp*Math.sin(u*Math.PI)*Math.sin(age*95);x===x0?cx.moveTo(x,y):cx.lineTo(x,y)}
-  cx.stroke();cx.restore();
+  if(run!=='camera'){ // touch mode keeps the swipe-across string
+    const age=(now-hitT)/1000,amp=hitA*16*Math.exp(-age*5);
+    cx.save();cx.shadowColor='#ff3d5a';cx.shadowBlur=14+amp;cx.strokeStyle='#ff3d5a';cx.lineWidth=3;cx.beginPath();
+    for(let x=x0;x<=x1+1;x+=5){const u=(x-x0)/(x1-x0),y=L+amp*Math.sin(u*Math.PI)*Math.sin(age*95);x===x0?cx.moveTo(x,y):cx.lineTo(x,y)}
+    cx.stroke();cx.restore();
+  }
   if(run==='camera'){
     const{picker,fret}=view;
     if(picker&&fret)drawFrets(picker,fret);
     for(const h of view.hands)drawHand(h,h===picker?'#ff3d5a':h===fret?'#8fb8ff':'#f7efe7',h===fret);
+    // pick flash: a ring bursts from the picking hand (blue-tinted when the blur detector fired)
+    const fa=(now-flash.t)/220;
+    if(fa<1){cx.strokeStyle=flash.src==='blur'?`rgba(143,184,255,${1-fa})`:`rgba(255,61,90,${1-fa})`;cx.lineWidth=5;cx.beginPath();cx.arc(pk.x,pk.py,30+fa*50,0,7);cx.stroke()}
+    drawMeters();
   }
   requestAnimationFrame(frame);
 }
