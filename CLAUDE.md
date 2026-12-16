@@ -5,7 +5,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 ## How the code is laid out (index.html script)
 
 - **Play modes:** `st.play` = `solo` (UI "Licks", default), `lead` (UI "Free") or `rhythm`. `win()` returns `{base,count,step}`; the note is `zoneRoot(st.i) + off()` where `st.i` is the distance zone.
-  - Licks (`solo`): `LICKS` = pre-programmed phrases (scale up/down/up&down, triads up, triads up&down, groups of 3/4, pedal tone); `gen(d)` returns MIDI notes from scale degree d. `soloPick()` plays the next note on each pick; a gap longer than `st.reset` ms (0.7/1.2/2 s) restarts the phrase from the note hand's current position root (positions = same 2-step zones as Free). Chips select the lick. No hammer-ons.
+  - Licks (`solo`): each pick plays the next note of a run (`soloPick()`). The neck position picks the run: `SETS[st.lick].p[i]` names a pattern in `PATS` for position i (Shred / Blues / Melodic sets; patterns: run up/down, up & back, triad sweeps, groups of 3, fours down, thirds zigzag, pedal tone, trills, blues phrase, octave jumps). Patterns return absolute scale degrees from the position root (`tri()` maps snapped triads back to degrees). The run restarts when the position changes or after a gap > `st.reset` ms (0.7/1.2/2 s); otherwise it loops. Finger presses (same `presses()` as Free) shift the run up 1–4 scale steps live. Pattern names are drawn on the air frets and the touch neck. Chips select the set. No hammer-ons.
   - Free (`lead`, `st.fing='notes'`): positions 2 scale steps apart; fingers stay in a loose fist and each PRESS adds a step (index +1 … pinky +4, highest pressed wins). `presses()` measures each finger's curl in 3D (knuckle bend ×0.6 + middle-joint bend, from MediaPipe x/y/z) against its own least-curled recent pose (`lo`, follows lifts instantly, drifts 0.4%/frame otherwise); > 18° = pressed, < 10° = released; 2 stable frames. Baselines reset if the hand is gone > 1 s. Simulated: a 15° per-joint curl registers, no false presses from ±3° jitter.
   - Free, `st.fing='octave'`: one octave of single-note zones; fist = low octave, 3+ fingers = high (2 = keep).
   - Rhythm: full 2 octaves, fingers (counted as extended, tip vs PIP × 1.12) pick chord shapes.
@@ -30,7 +30,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 - Blur thresholds (0.45 / 0.25) and baseline learning are untested on real video.
 - Ideas not yet built: decouple a cheap per-frame motion check from the slower hand tracker; request 60 fps; vibrato/bends from fretting-hand wiggle.
 - Picker/fretter assignment by screen side breaks if hands cross over.
-- Lick ideas: user-editable licks, licks that follow the backing track's chord, a lick chosen by finger press at phrase start.
+- Lick ideas: user-editable sets, licks that follow the backing track's chord. Touch mode has no way to press fingers in Licks mode.
 - Possible additions: more modes, sustain/palm mute gesture, latency measurement, PWA manifest.
 
 ## Testing
