@@ -14,7 +14,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 - **Music:** `MODES` (major, minor, minor pentatonic), `SHAPES` (finger count → intervals in semitones, snapped to the scale via `inScale`), `midiOf(degree)`, `chord(degree, fingers)`. Root sits between E2 and D#3; range is 2 octaves (`N()` degrees).
 - **Audio:** each voice has a lowpass at 900 + vel²·6000 Hz, so harder picks are brighter as well as louder. `initAudio()` builds bus → clean path / overdrive path (waveshaper → mid boost → cab lowpass) → compressor. `ks(midi)` makes a cached Karplus-Strong buffer; its `playbackRate` corrects the integer-delay tuning error. `playNotes()` damps previous voices (like re-picking a string) and staggers chord notes 16 ms for a strum feel.
 - **Tracking:** `loadTracker()` loads MediaPipe HandLandmarker (VIDEO mode, 2 hands, GPU with CPU fallback). `processHands()` sorts hands by mirrored screen x; the strum hand is the one on the chosen side.
-  - Note position: palm-to-palm distance ÷ average hand size (wrist→middle MCP) → `setPos()` with EMA smoothing (0.6) + hysteresis (must pass 0.62 of a zone from the current note).
+  - Note position: palm-to-palm distance ÷ average hand size (wrist→middle MCP) → `setPos()` with EMA smoothing (0.6; Licks 0.85) + hysteresis (must pass 0.62 of a zone from the current note; Licks 0.56). No time-based restarts anywhere in Licks mode.
   - Finger count (Rhythm / Octave only): tip farther from wrist than PIP × 1.12; must be stable for 3 frames.
   - Picking (camera): no string line. `pickMotion()` measures the strum hand's vertical speed (index+middle tips) in hand-lengths/s and fires at the START of a flick, when speed crosses `SENS[st.sens]` (low 6 / med 4 / high 2.6). A direction reversal re-fires (alternate picking); slowing below 45% re-arms. Simulated: catches 18/19 sixteenths at 140 BPM at 20–30 fps, no false picks from slow movement.
   - Blur fallback: `checkBlur()` crops a box around the strum hand each video frame to 40×40 and measures gradient energy vs a learned sharp baseline. Blur > 0.45 fires a pick (opposite direction to the last) when the tracker missed it; blur > 0.3 also lowers the speed threshold. `fire()` de-duplicates within 60 ms.
@@ -34,6 +34,8 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 - Possible additions: more modes, sustain/palm mute gesture, latency measurement, PWA manifest.
 
 ## Testing
+
+Build label: bump `Build N · date` (status line + intro) on every push so the user can tell if Safari served a cached copy (Pages caches ~10 min). Current: Build 7.
 
 Live build: https://mechaforce.github.io/airguitar/ (GitHub Pages from `main`). After every push, post this link in the reply so the user can open it on their phone.
 

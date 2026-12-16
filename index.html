@@ -38,7 +38,7 @@ h1{font:400 22px/1 Bungee,sans-serif;margin:0;color:var(--hot)}
 <video id="vid" playsinline muted></video>
 <canvas id="cv"></canvas>
 <header>
-  <div><h1>Air guitar</h1><p id="status">Ready</p><button id="gear" type="button">Hide controls</button></div>
+  <div><h1>Air guitar</h1><p id="status">Ready · Build 7 · Dec 15</p><button id="gear" type="button">Hide controls</button></div>
   <div id="readout"><b id="note">E2</b><span id="chordName">Single note</span></div>
 </header>
 <div id="warn" hidden><button type="button" aria-label="Dismiss">×</button><span></span></div>
@@ -118,6 +118,7 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
     <li><b>Rhythm</b>: raise fingers to add intervals: 1 = 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave.</li>
   </ol>
   <div class="go"><button class="main" id="startCam" type="button">Start camera</button><button id="startTouch" type="button">Touch mode</button></div>
+  <p><b>Build 7 · Dec 15</b>. If this doesn't match the latest update, close the tab and reopen the link.</p>
   <p>Turn your ringer on (iPhone silent switch mutes web audio). Touch mode: drag on the neck side to choose a note, swipe across the string on the other side.</p>
 </div></div>
 </main>
@@ -328,9 +329,10 @@ const warn=t=>{$('#warn span').textContent=t;$('#warn').hidden=false};
 
 function setPos(h,smooth){ // h: 0 = lowest, 1 = highest in the current window; st.p is window-relative
   const {count}=win(),top=count-1,target=clamp(h)*top;
-  st.p=smooth?st.p+(target-st.p)*.6:target;
+  const sl=st.play==='solo'; // Licks: hand position dominates, so follow it faster
+  st.p=smooth?st.p+(target-st.p)*(sl?.85:.6):target;
   const i=Math.round(clamp(st.p,0,top)),cur=st.i;
-  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>.62)){st.i=i;recalc();if(st.play==='solo')soloMoved(performance.now())}
+  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>(sl?.56:.62))){st.i=i;recalc();if(st.play==='solo')soloMoved(performance.now())}
 }
 function setDeg(d){
   if(d===st.deg)return;
