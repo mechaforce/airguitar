@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Air guitar</title>
-<meta name="claude:search" content="An air guitar instrument that watches both hands through the phone's front camera and plays plucked guitar notes. Quick flicks of one hand in the air pick notes, harder flicks sound louder and brighter, while the distance to the other hand picks a position on the scale and raised fingers pick notes within it. Licks mode plays pre-programmed runs one note per flick, with a different run at each neck position and finger presses shifting the notes; free mode reads subtle finger presses in a loose fist; rhythm mode plays chords. A touch mode works without a camera.">
+<meta name="claude:search" content="An air guitar instrument that watches both hands through the phone's front camera and plays plucked guitar notes. Quick flicks of one hand in the air pick notes, harder flicks sound louder and brighter, while the distance to the other hand picks a position on the scale and raised fingers pick notes within it. Licks mode plays pre-programmed patterns one note per flick that follow the hand up and down the scale, with big jumps switching pattern and finger presses shifting notes; free mode reads subtle finger presses in a loose fist; rhythm mode plays chords. A touch mode works without a camera.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Bungee&display=swap" rel="stylesheet">
 <style>
@@ -70,7 +70,6 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
   <div id="chips"></div>
   <div class="row" id="ctl">
     <div class="f">Play<div class="seg" id="playSeg"></div></div>
-    <div class="f" id="resetF">Restart lick after pause<div class="seg" id="resetSeg"></div></div>
     <div class="f" id="fingF">Fingers pick<div class="seg" id="fingSeg"></div></div>
     <div class="f" id="legF">Hammer-ons<div class="seg" id="legSeg"></div></div>
     <label class="f">Key<select id="key"></select></label>
@@ -114,7 +113,7 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
     <li>Prop your phone up and step back until both hands and your waist are in view.</li>
     <li><b>Strum hand</b>: flick up or down anywhere. Each quick flick plays a note, and harder flicks are louder and brighter.</li>
     <li><b>Fretting hand</b>: move it toward your body for higher notes, out for lower. Note "frets" appear in the air between your hands.</li>
-    <li><b>Licks</b>: each neck position has its own run (scale runs, triad sweeps, sequences, trills…). Each flick plays the next note at your own rhythm; move to another position to switch runs, pause to start over. Press a finger to shift the run up 1–4 notes.</li>
+    <li><b>Licks</b>: each flick plays the next note of a pattern (runs, sequences, triad sweeps, octaves, trills…) at your own rhythm. Move your note hand a little and the lick follows up and down the scale; jump far up or down the neck to switch pattern. Press a finger to shift notes up 1–4.</li>
     <li><b>Free</b>: keep a loose fist and press fingers down like on a neck: index, middle, ring, pinky step up the scale. Pressing right after a pick plays a hammer-on.</li>
     <li><b>Rhythm</b>: raise fingers to add intervals: 1 = 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave.</li>
   </ol>
@@ -147,10 +146,10 @@ const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 const LEAD=[{k:'Fist',name:'Low octave'},{k:'Open hand',name:'High octave'}];
-const st={key:4,mode:'pent',side:'right',tone:'drive',rMax:5,play:'solo',fing:'notes',legato:'on',sens:'med',lick:0,reset:'1200',v:2,i:0,deg:0,p:0,fingers:0,press:0,oct:0};
+const st={key:4,mode:'pent',side:'right',tone:'drive',rMax:5,play:'solo',fing:'notes',legato:'on',sens:'med',lick:0,v:3,i:0,deg:0,p:0,fingers:0,press:0,oct:0};
 try{Object.assign(st,JSON.parse(localStorage.getItem('airgtr')||'{}'))}catch(e){}
-if(st.v!==2){st.play='solo';st.v=2} // new default: Licks mode
-const save=()=>{try{localStorage.setItem('airgtr',JSON.stringify({key:st.key,mode:st.mode,side:st.side,tone:st.tone,rMax:st.rMax,play:st.play,legato:st.legato,sens:st.sens,fing:st.fing,lick:st.lick,reset:st.reset,v:st.v}))}catch(e){}};
+if(st.v!==3){st.play='solo';st.lick=0;st.v=3} // new default: Licks mode
+const save=()=>{try{localStorage.setItem('airgtr',JSON.stringify({key:st.key,mode:st.mode,side:st.side,tone:st.tone,rMax:st.rMax,play:st.play,legato:st.legato,sens:st.sens,fing:st.fing,lick:st.lick,v:st.v}))}catch(e){}};
 let run=null,lm=null,hitT=-1e9,hitA=0;
 const view={hands:[],picker:null,fret:null,r:0};
 
@@ -166,51 +165,53 @@ const N=()=>sc().length*2+1;
 const fingerNotes=()=>st.play==='lead'&&st.fing==='notes';
 const win=()=>{const L=sc().length,n=N();
   if(st.play==='rhythm')return{base:0,count:n,step:1};
-  if(st.play==='solo'||st.fing==='notes')return{base:0,count:Math.floor((n-5)/2)+1,step:2};
+  if(st.play==='solo')return{base:0,count:L+1,step:1}; // one octave, one zone per scale note
+  if(st.fing==='notes')return{base:0,count:Math.floor((n-5)/2)+1,step:2};
   return{base:st.oct*L,count:L+1,step:1}};
 const zoneRoot=i=>{const w=win();return w.base+i*w.step};
 const off=()=>fingerNotes()?Math.min(st.press,4):0;
 const shape=()=>st.play==='rhythm'?st.fingers:0;
 
 /* ---------- licks (Licks mode) ----------
-   Each pick plays the next note of a run, so the rhythm is the player's own.
-   - Neck position picks the run: every position has its own pattern (from the chosen set), and moving to
-     another position switches to that position's run, starting on its root.
-   - A pause longer than the restart time also starts the run over.
-   - Fingers still choose notes: a pressed finger (index..pinky) shifts the run up 1-4 scale steps, live.
-   Patterns return absolute scale degrees from start degree d (L = notes per octave). */
+   Each pick plays the next note of the current pattern, so the rhythm is the player's own.
+   - The pattern never restarts on its own: it keeps cycling, built on whatever scale note the note hand is at,
+     so small moves up and down the neck carry the lick up and down the scale.
+   - A dramatic move (3+ scale notes within 0.4 s) switches pattern: up the neck = next, down = previous.
+   - A pressed finger (index..pinky) shifts the notes up 1-4 scale steps, live.
+   Patterns return absolute scale degrees from root degree d (L = notes per octave). */
 const rng=(a,b)=>{const r=[];if(a<=b)for(let i=a;i<=b;i++)r.push(i);else for(let i=a;i>=b;i--)r.push(i);return r};
 const toDeg=m=>{for(let d=0;d<90;d++)if(midiOf(d)>=m)return d;return 0};
 const tri=k=>chord(k,3).map(toDeg); // in-scale triad on degree k, as degrees
-const PATS={
-  up:    {name:'Run up',gen:(d,L)=>rng(d,d+L)},
-  down:  {name:'Run down',gen:(d,L)=>rng(d+L,d)},
-  updown:{name:'Up & back',gen:(d,L)=>[...rng(d,d+L),...rng(d+L-1,d+1)]},
-  sweep: {name:'Triad sweeps',gen:(d,L)=>rng(0,3).flatMap(k=>{const t=tri(d+k);return[...t,t[1]]})},
-  g3:    {name:'Groups of 3',gen:(d,L)=>rng(0,L-1).flatMap(k=>[d+k,d+k+1,d+k+2])},
-  g4d:   {name:'Fours down',gen:(d,L)=>rng(L-1,0).flatMap(k=>[d+k+3,d+k+2,d+k+1,d+k])},
-  thirds:{name:'Thirds zigzag',gen:(d,L)=>rng(0,L).flatMap(k=>[d+k,d+k+2])},
-  pedal: {name:'Pedal tone',gen:(d,L)=>rng(L,1).flatMap(k=>[d+k,d])},
-  trill: {name:'Trills',gen:d=>[0,1,0,1,0,1,2,3,2,3,2,3,4,5,4,5].map(k=>d+k)},
-  blues: {name:'Blues phrase',gen:d=>[4,3,4,3,2,1,2,0,0,2,1,0].map(k=>d+k)},
-  oct:   {name:'Octave jumps',gen:(d,L)=>rng(0,L-1).flatMap(k=>[d+k,d+k+L])},
-};
-const SETS=[
-  {name:'Shred',p:['up','g4d','sweep','thirds','down','g3']},
-  {name:'Blues',p:['pedal','blues','trill','down','g3','oct']},
-  {name:'Melodic',p:['thirds','updown','sweep','oct','g3','down']},
+const up=(d,ks)=>ks.map(k=>d+k);
+const PATS=[
+  {name:'Run up & back',gen:(d,L)=>[...rng(d,d+L),...rng(d+L-1,d+1)]},
+  {name:'Groups of 3',gen:(d,L)=>rng(0,L-1).flatMap(k=>up(d+k,[0,1,2]))},
+  {name:'Fours down',gen:(d,L)=>rng(L-1,0).flatMap(k=>up(d+k,[3,2,1,0]))},
+  {name:'Sixes',gen:(d,L)=>rng(0,L-1).flatMap(k=>up(d+k,[2,1,0,1,2,3]))},
+  {name:'Thirds zigzag',gen:(d,L)=>rng(0,L-1).flatMap(k=>up(d+k,[0,2]))},
+  {name:'Triad sweeps',gen:(d,L)=>[0,1,2,1].flatMap(k=>{const t=tri(d+k);return[...t,t[0]+L,t[2],t[1]]})},
+  {name:'Octave cycle',gen:(d,L)=>rng(0,L-1).flatMap(k=>up(d+k,[0,L]))},
+  {name:'Pedal tone',gen:(d,L)=>rng(L,1).flatMap(k=>[d+k,d])},
+  {name:'Neo-classical',gen:(d,L)=>[4,3,4,2,4,1,4,0, 5,4,5,3,5,2,5,1].map(k=>d+k)},
+  {name:'Trills',gen:d=>up(d,[0,1,0,1,0,1,1,2,1,2,1,2,2,3,2,3])},
+  {name:'Blues phrase',gen:d=>up(d,[4,3,4,3,2,1,2,0,0,2,1,0])},
 ];
-if(!(st.lick<SETS.length))st.lick=0;
-const patFor=i=>PATS[SETS[st.lick].p[i%SETS[st.lick].p.length]];
-const solo={idx:0,seq:[],last:-1e9,midi:null,zone:-1};
-const resetLick=()=>{solo.seq=[];solo.idx=0;solo.midi=null;solo.zone=-1};
+if(!(st.lick<PATS.length))st.lick=0;
+const curPat=()=>PATS[st.lick];
+const solo={idx:0,midi:null,hist:[],flash:{t:-1e9,name:''}};
+const resetLick=()=>{solo.idx=0;solo.midi=null};
 const usePress=()=>fingerNotes()||st.play==='solo';
+const runNow=()=>curPat().gen(zoneRoot(st.i),sc().length);
+function setPat(i,now){st.lick=(i+PATS.length)%PATS.length;solo.idx=0;solo.flash={t:now,name:PATS[st.lick].name};save();update()}
+function soloMoved(now){ // called whenever the note-hand zone changes
+  const h=solo.hist;h.push({t:now,i:st.i});
+  while(h.length>1&&now-h[1].t>400)h.shift(); // keep the zone the hand was in when the 0.4 s window began
+  const d=st.i-h[0].i;
+  if(Math.abs(d)>=3){setPat(st.lick+Math.sign(d),now);solo.hist=[{t:now,i:st.i}]}
+}
 function soloPick(vel,now){
-  if(now-solo.last>+st.reset||!solo.seq.length||solo.zone!==st.i){ // pause or new position = new run
-    solo.idx=0;solo.zone=st.i;solo.seq=patFor(st.i).gen(zoneRoot(st.i),sc().length);
-  }
-  const m=midiOf(Math.max(0,solo.seq[solo.idx%solo.seq.length]+st.press));
-  solo.idx++;solo.last=now;solo.midi=m;
+  const run=runNow(),m=midiOf(Math.max(0,run[solo.idx%run.length]+st.press));
+  solo.idx++;solo.midi=m;
   playNotes([m],vel,1);update();
 }
 const midiOf=d=>{const s=sc(),L=s.length;return rootMidi()+12*Math.floor(d/L)+s[d%L]};
@@ -293,8 +294,6 @@ function seg(id,opts,cur,fn){
 function renderControls(){
   $('#key').innerHTML=KEYS.map((k,i)=>`<option value="${i}"${i==st.key?' selected':''}>${k}</option>`).join('');
   seg('#playSeg',[['solo','Licks'],['lead','Free'],['rhythm','Rhythm']],st.play,v=>{st.play=v;resetLick();snap();save();renderControls();update()});
-  seg('#resetSeg',[['700','0.7 s'],['1200','1.2 s'],['2000','2 s']],st.reset,v=>{st.reset=v;save();renderControls()});
-  $('#resetF').hidden=st.play!=='solo';
   seg('#legSeg',[['on','On'],['off','Off']],st.legato,v=>{st.legato=v;save();renderControls()});
   seg('#fingSeg',[['notes','Notes'],['octave','Octave']],st.fing,v=>{st.fing=v;snap();save();renderControls();update()});
   $('#legF').hidden=$('#fingF').hidden=st.play!=='lead';
@@ -306,22 +305,22 @@ function renderControls(){
 function update(){
   const n=N(),L=sc().length,w=win(),lead=st.play==='lead',sl=st.play==='solo',fn=fingerNotes();
   const sel=sl?st.lick:fn?st.press:lead?st.oct:st.fingers;
-  const run=sl&&solo.seq.length&&solo.zone===st.i?solo.seq:patFor(st.i).gen(zoneRoot(st.i),L);
+  const run=runNow();
   const ch=new Set(sl?run.map(d=>midiOf(Math.max(0,d+st.press))):chord(st.deg,shape()));
   const lo=sl?-1:fn?zoneRoot(st.i):w.base,hi=sl?1e9:fn?lo+4:w.base+w.count-1;
-  const chips=sl?SETS.map(x=>({name:x.name,k:x.p.slice(0,3).map(q=>PATS[q].name.split(' ')[0]).join(' · ')})):fn?SHAPES.map((s,k)=>({k:['Fist','Index','Middle','Ring','Pinky'][k],name:pc(midiOf(Math.min(lo+k,n-1)))})):lead?LEAD:SHAPES;
+  const chips=sl?PATS.map((x,k)=>({name:x.name,k:`pattern ${k+1}`})):fn?SHAPES.map((s,k)=>({k:['Fist','Index','Middle','Ring','Pinky'][k],name:pc(midiOf(Math.min(lo+k,n-1)))})):lead?LEAD:SHAPES;
   $('#chips').innerHTML=chips.map((s,i)=>`<button type="button" data-i="${i}">${s.name}<small>${s.k}</small></button>`).join('');
   const rb=$('#ribbon');rb.classList.toggle('rev',st.side==='left');
   rb.innerHTML=Array.from({length:n},(_,d)=>{const m=midiOf(d),out=d<lo||d>hi;return `<div class="${(sl?m===solo.midi:d===st.deg)?'on':ch.has(m)?'ch':''}${d%L===0?' oct':''}${out?' out':''}">${pc(m)}</div>`}).join('');
   $('#note').textContent=nm(sl?(solo.midi??midiOf(zoneRoot(st.i))):midiOf(st.deg));
-  $('#chordName').textContent=sl?`${patFor(st.i).name} · ${solo.seq.length&&solo.zone===st.i?`${(solo.idx-1)%solo.seq.length+1}/${solo.seq.length}`:`from ${pc(midiOf(zoneRoot(st.i)))}`}${st.press?` · +${st.press}`:''}`:fn?`Free · position ${st.i+1}`:lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
+  $('#chordName').textContent=sl?`${curPat().name} · on ${pc(midiOf(zoneRoot(st.i)))}${st.press?` +${st.press}`:''}`:fn?`Free · position ${st.i+1}`:lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
   for(const b of $('#chips').children)b.classList.toggle('on',+b.dataset.i===sel);
 }
 function snap(){const w=win();st.p=clamp(st.p,0,w.count-1);st.i=Math.round(st.p);st.deg=clamp(zoneRoot(st.i)+off(),0,N()-1)}
 function recalc(){setDeg(clamp(zoneRoot(st.i)+off(),0,N()-1));update()}
 function setOct(o){if(o===st.oct)return;st.oct=o;recalc()}
 $('#key').onchange=e=>{st.key=+e.target.value;resetLick();save();update()};
-$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(st.play==='solo'){st.lick=i;resetLick();save()}else if(fingerNotes()){st.press=i;recalc()}else if(st.play==='lead')setOct(i);else{st.fingers=i;recalc()}update()};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;if(st.play==='solo'){setPat(i,performance.now())}else if(fingerNotes()){st.press=i;recalc()}else if(st.play==='lead')setOct(i);else{st.fingers=i;recalc()}update()};
 $('#gear').onclick=()=>{const c=$('#ctl'),h=!c.hidden;c.hidden=h;$('#chips').hidden=h;$('#gear').textContent=h?'Show controls':'Hide controls'};
 $('#warn button').onclick=()=>$('#warn').hidden=true;
 const status=t=>$('#status').textContent=t;
@@ -331,7 +330,7 @@ function setPos(h,smooth){ // h: 0 = lowest, 1 = highest in the current window; 
   const {count}=win(),top=count-1,target=clamp(h)*top;
   st.p=smooth?st.p+(target-st.p)*.6:target;
   const i=Math.round(clamp(st.p,0,top)),cur=st.i;
-  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>.62)){st.i=i;recalc()}
+  if(i!==cur&&(!smooth||cur<0||cur>top||Math.abs(st.p-cur)>.62)){st.i=i;recalc();if(st.play==='solo')soloMoved(performance.now())}
 }
 function setDeg(d){
   if(d===st.deg)return;
@@ -499,7 +498,6 @@ function drawFrets(picker,fret){
     if(i<top){cx.strokeStyle='#f7efe780';cx.lineWidth=2;cx.beginPath();cx.moveTo(e.x-uy*16,e.y+ux*16);cx.lineTo(e.x+uy*16,e.y-ux*16);cx.stroke()}
     cx.fillStyle=on?'#ff3d5a':'#170a0eaa';cx.beginPath();cx.arc(c.x,c.y,on?17:13,0,7);cx.fill();
     cx.fillStyle='#f7efe7';cx.fillText(pc(midiOf(zoneRoot(i))),c.x,c.y+5);
-    if(st.play==='solo'){cx.font=`600 ${on?13:11}px Archivo,sans-serif`;cx.fillStyle=on?'#fff':'#f7efe7aa';cx.fillText(patFor(i).name,c.x,c.y+(on?36:30));cx.font='700 14px Archivo,sans-serif'}
   }
 }
 // Tuning meters: pick speed vs threshold, and blur vs trigger level.
@@ -527,7 +525,6 @@ function frame(now){
       cx.fillStyle=i===st.i?'#ff3d5a88':ch.has(m)?'#ff3d5a33':i%2?'#ffffff08':'#ffffff12';
       cx.fillRect(cxp,0,cw,H);
       cx.fillStyle='#f7efe7aa';cx.fillText(pc(m),cxp+cw/2,H*.3);
-      if(st.play==='solo'){cx.save();cx.translate(cxp+cw/2,H*.34);cx.rotate(Math.PI/2);cx.textAlign='left';cx.font='600 12px Archivo,sans-serif';cx.fillText(patFor(i).name,0,4);cx.restore()}
     }
     cx.fillStyle='#d0b3b9';cx.font='600 13px Archivo,sans-serif';cx.textAlign='center';
     cx.fillText('neck — drag here',R?W/4:W*.75,H*.22);
@@ -549,6 +546,8 @@ function frame(now){
     if(fa<1){cx.strokeStyle=flash.src==='blur'?`rgba(143,184,255,${1-fa})`:`rgba(255,61,90,${1-fa})`;cx.lineWidth=5;cx.beginPath();cx.arc(pk.x,pk.py,30+fa*50,0,7);cx.stroke()}
     drawMeters();
   }
+  const pf=(now-solo.flash.t)/1100;
+  if(st.play==='solo'&&pf<1){cx.save();cx.globalAlpha=pf<.7?1:(1-pf)/.3;cx.textAlign='center';cx.font='400 30px Bungee,sans-serif';cx.fillStyle='#ff3d5a';cx.fillText(solo.flash.name,W/2,H*.24+(1-Math.min(1,pf*4))*20);cx.restore()}
   requestAnimationFrame(frame);
 }
 
