@@ -5,7 +5,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 ## How the code is laid out (index.html script)
 
 - **Play modes:** `st.play` = `solo` (UI "Licks", default), `lead` (UI "Free") or `rhythm`. `win()` returns `{base,count,step}`; the note is `zoneRoot(st.i) + off()` where `st.i` is the distance zone.
-  - Licks (`solo`): each pick plays the next note of the current pattern (`soloPick()`); the pattern never restarts on its own. Zones are one octave, one per scale note (`win()` count L+1, step 1), and every note is built from the CURRENT zone root, so small hand moves carry the lick up/down the scale mid-run. `soloMoved()` keeps a 0.4 s zone history: a move of 3+ scale notes within it switches pattern (up = next, down = previous) with a big banner. `PATS` has 11 patterns (run up & back, groups of 3, fours down, sixes, thirds zigzag, triad sweeps, octave cycle, pedal tone, neo-classical, trills, blues phrase); chips also select one. Patterns return absolute scale degrees from root d (`tri()` maps snapped triads back to degrees). Finger presses (same `presses()` as Free) shift notes up 1–4 scale steps live. No hammer-ons.
+  - Licks (`solo`): real lead runs built from cells (`PATS[i].cell(c,R,L)` → absolute scale degrees; `n(L)` cells, cycling). 8 licks: scale run (2 oct up/down), threes up, fours up, fours down, sixes down (cascading), repeating triplets, arpeggio sweeps (minor i–VI–VII, major I–IV–V, pentatonic i–III), thirds. `soloPick()` plays the next note; the run never restarts on its own. The note hand's zone root is read only at the START of each cell and held for the cell (`solo.cell`), so jitter can't scramble a group, while moving the hand carries the run up/down the scale cell by cell. Zones: one octave, one per scale note. `soloMoved()`: 3+ scale notes within 0.4 s switches lick (up = next, down = previous); no banner (user: no "gaming" effects). Finger presses shift notes up 1–4 scale steps. No hammer-ons.
   - Free (`lead`, `st.fing='notes'`): positions 2 scale steps apart; fingers stay in a loose fist and each PRESS adds a step (index +1 … pinky +4, highest pressed wins). `presses()` measures each finger's curl in 3D (knuckle bend ×0.6 + middle-joint bend, from MediaPipe x/y/z) against its own least-curled recent pose (`lo`, follows lifts instantly, drifts 0.4%/frame otherwise); > 18° = pressed, < 10° = released; 2 stable frames. Baselines reset if the hand is gone > 1 s. Simulated: a 15° per-joint curl registers, no false presses from ±3° jitter.
   - Free, `st.fing='octave'`: one octave of single-note zones; fist = low octave, 3+ fingers = high (2 = keep).
   - Rhythm: full 2 octaves, fingers (counted as extended, tip vs PIP × 1.12) pick chord shapes.
@@ -35,7 +35,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 
 ## Testing
 
-Build label: bump `Build N · date` (status line + intro) on every push so the user can tell if Safari served a cached copy (Pages caches ~10 min). Current: Build 7.
+Build label: bump `Build N · date` (status line + intro) on every push so the user can tell if Safari served a cached copy (Pages caches ~10 min). Current: Build 8.
 
 Live build: https://mechaforce.github.io/airguitar/ (GitHub Pages from `main`). After every push, post this link in the reply so the user can open it on their phone.
 
