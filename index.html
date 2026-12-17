@@ -38,7 +38,7 @@ h1{font:400 22px/1 Bungee,sans-serif;margin:0;color:var(--hot)}
 <video id="vid" playsinline muted></video>
 <canvas id="cv"></canvas>
 <header>
-  <div><h1>Air guitar</h1><p id="status">Ready · Build 9 · Dec 17</p><button id="gear" type="button">Hide controls</button></div>
+  <div><h1>Air guitar</h1><p id="status">Ready · Build 10 · Dec 17</p><button id="gear" type="button">Hide controls</button></div>
   <div id="readout"><b id="note">E2</b><span id="chordName">Single note</span></div>
 </header>
 <div id="warn" hidden><button type="button" aria-label="Dismiss">×</button><span></span></div>
@@ -115,12 +115,12 @@ select,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);back
     <li>Prop your phone up and step back until both hands and your waist are in view.</li>
     <li><b>Strum hand</b>: flick up or down anywhere. Each quick flick plays a note, and harder flicks are louder and brighter.</li>
     <li><b>Fretting hand</b>: move it toward your body for higher notes, out for lower. Note "frets" appear in the air between your hands.</li>
-    <li><b>Lead</b>: neck position sets where on the scale you start; fingers pick the note. Fist = position root, then index, middle, ring, pinky = the next 4 scale notes (pinky reaches the next position's root). Each flick plays the note your fingers are holding; pressing right after a pick plays a hammer-on.</li>
+    <li><b>Lead</b>: neck position picks the scale note you start from, any note in the scale; fingers pick the note from there. Fist = that note, then index, middle, ring, pinky = the next 4 scale notes. Each flick plays the note your fingers are holding; pressing right after a pick plays a hammer-on.</li>
     <li><b>Licks</b>: each flick plays the next note of a lead run (scale runs, 3-, 4- and 6-note sequences, arpeggio sweeps) at your own rhythm. Move your note hand and the run follows up and down the scale; jump far up or down the neck to switch runs. Press a finger to shift notes up 1–4.</li>
     <li><b>Rhythm</b>: raise fingers to add intervals: 1 = 3rd, 2 = power 5th, 3 = triad, open hand = 5th + octave.</li>
   </ol>
   <div class="go"><button class="main" id="startCam" type="button">Start camera</button><button id="startTouch" type="button">Touch mode</button></div>
-  <p><b>Build 9 · Dec 17</b>. If this doesn't match the latest update, close the tab and reopen the link.</p>
+  <p><b>Build 10 · Dec 17</b>. If this doesn't match the latest update, close the tab and reopen the link.</p>
   <p>Turn your ringer on (iPhone silent switch mutes web audio). Touch mode: drag on the neck side to choose a note, swipe across the string on the other side.</p>
 </div></div>
 </main>
@@ -169,7 +169,7 @@ const fingerNotes=()=>st.play==='lead'&&st.fing==='notes';
 const win=()=>{const L=sc().length,n=N();
   if(st.play==='rhythm')return{base:0,count:n,step:1};
   if(st.play==='solo')return{base:0,count:L+1,step:1}; // one octave, one zone per scale note
-  if(st.fing==='notes')return{base:0,count:Math.floor((n-1)/4)+1,step:4}; // fist..pinky = 5 notes; next position starts on the pinky's note
+  if(st.fing==='notes')return{base:0,count:L+1,step:1}; // neck picks ANY scale note (one octave of starts); fingers add +1..+4 from it
   return{base:st.oct*L,count:L+1,step:1}};
 const zoneRoot=i=>{const w=win();return w.base+i*w.step};
 const off=()=>fingerNotes()?Math.min(st.press,4):0;
@@ -321,7 +321,7 @@ function update(){
   const rb=$('#ribbon');rb.classList.toggle('rev',st.side==='left');
   rb.innerHTML=Array.from({length:n},(_,d)=>{const m=midiOf(d),out=d<lo||d>hi;return `<div class="${(sl?m===solo.midi:d===st.deg)?'on':ch.has(m)?'ch':''}${d%L===0?' oct':''}${out?' out':''}">${pc(m)}</div>`}).join('');
   $('#note').textContent=nm(sl?(solo.midi??midiOf(zoneRoot(st.i))):midiOf(st.deg));
-  $('#chordName').textContent=sl?`${curPat().name} · on ${pc(midiOf(zoneRoot(st.i)))}${st.press?` +${st.press}`:''}`:fn?`Position ${st.i+1} · ${['fist','index','middle','ring','pinky'][st.press]}`:lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
+  $('#chordName').textContent=sl?`${curPat().name} · on ${pc(midiOf(zoneRoot(st.i)))}${st.press?` +${st.press}`:''}`:fn?`From ${pc(midiOf(zoneRoot(st.i)))} · ${['fist','index','middle','ring','pinky'][st.press]}`:lead?`Lead · ${LEAD[st.oct].name.toLowerCase()}`:SHAPES[st.fingers].name;
   for(const b of $('#chips').children)b.classList.toggle('on',+b.dataset.i===sel);
 }
 const top=()=>N()-1+(fingerNotes()?4:0);
