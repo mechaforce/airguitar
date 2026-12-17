@@ -4,10 +4,10 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 
 ## How the code is laid out (index.html script)
 
-- **Play modes:** `st.play` = `solo` (UI "Licks", default), `lead` (UI "Free") or `rhythm`. `win()` returns `{base,count,step}`; the note is `zoneRoot(st.i) + off()` where `st.i` is the distance zone.
+- **Play modes:** `st.play` = `lead` (UI "Lead", DEFAULT — the user's baseline: notes come from tracked fingers), `solo` (UI "Licks") or `rhythm`. `win()` returns `{base,count,step}`; the note is `zoneRoot(st.i) + off()` where `st.i` is the distance zone.
   - Licks (`solo`): real lead runs built from cells (`PATS[i].cell(c,R,L)` → absolute scale degrees; `n(L)` cells, cycling). 8 licks: scale run (2 oct up/down), threes up, fours up, fours down, sixes down (cascading), repeating triplets, arpeggio sweeps (minor i–VI–VII, major I–IV–V, pentatonic i–III), thirds. `soloPick()` plays the next note; the run never restarts on its own. The note hand's zone root is read only at the START of each cell and held for the cell (`solo.cell`), so jitter can't scramble a group, while moving the hand carries the run up/down the scale cell by cell. Zones: one octave, one per scale note. `soloMoved()`: 3+ scale notes within 0.4 s switches lick (up = next, down = previous); no banner (user: no "gaming" effects). Finger presses shift notes up 1–4 scale steps. No hammer-ons.
-  - Free (`lead`, `st.fing='notes'`): positions 2 scale steps apart; fingers stay in a loose fist and each PRESS adds a step (index +1 … pinky +4, highest pressed wins). `presses()` measures each finger's curl in 3D (knuckle bend ×0.6 + middle-joint bend, from MediaPipe x/y/z) against its own least-curled recent pose (`lo`, follows lifts instantly, drifts 0.4%/frame otherwise); > 18° = pressed, < 10° = released; 2 stable frames. Baselines reset if the hand is gone > 1 s. Simulated: a 15° per-joint curl registers, no false presses from ±3° jitter.
-  - Free, `st.fing='octave'`: one octave of single-note zones; fist = low octave, 3+ fingers = high (2 = keep).
+  - Lead (`lead`, `st.fing='notes'`): neck position = where on the scale you start (positions 4 scale notes apart: `win()` step 4); fingers pick the note: fist = position root, index/middle/ring/pinky = +1..+4 (highest pressed wins), so pinky reaches the next position's root and a scale plays straight up. Notes may run up to N-1+4 (`top()`). `presses()` measures each finger's curl in 3D (knuckle bend ×0.6 + middle-joint bend) against its "up" pose `lo` (follows lifts at 50%/frame, drifts only 0.1%/frame otherwise so a held finger stays down); pressed > `pressT()` (Finger sensitivity low 24° / med 18° / high 12°), released < 55% of that; 2 stable frames. "Calibrate fingers" records the relaxed grip as `lo` (kept when the hand leaves view). The note that will play is drawn at the note hand. Simulated: scale up/down 0-1-2-3-4-4-3-2-1-0 correct, a finger held 10 s stays down, no false presses from ±3° jitter.
+  - Lead, `st.fing='octave'`: one octave of single-note zones; fist = low octave, 3+ fingers = high (2 = keep).
   - Rhythm: full 2 octaves, fingers (counted as extended, tip vs PIP × 1.12) pick chord shapes.
   - `setDeg()` changes the note and, in lead with hammer-ons on, plays it if a pick happened in the last 1.5 s (velocity × 0.85 each time) — so finger changes and position slides after a pick sound as hammer-ons.
   - `drawFrets()` draws the zones in the air along the strum-hand → fretting-hand line.
@@ -19,6 +19,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
   - Picking (camera): no string line. `pickMotion()` measures the strum hand's vertical speed (index+middle tips) in hand-lengths/s and fires at the START of a flick, when speed crosses `SENS[st.sens]` (low 6 / med 4 / high 2.6). A direction reversal re-fires (alternate picking); slowing below 45% re-arms. Simulated: catches 18/19 sixteenths at 140 BPM at 20–30 fps, no false picks from slow movement.
   - Blur fallback: `checkBlur()` crops a box around the strum hand each video frame to 40×40 and measures gradient energy vs a learned sharp baseline. Blur > 0.45 fires a pick (opposite direction to the last) when the tracker missed it; blur > 0.3 also lowers the speed threshold. `fire()` de-duplicates within 60 ms.
   - On-screen: ring flash at the picking hand (blue = blur-triggered) and tuning meters above the panel: pick speed, blur, and in Free mode four finger-curl bars.
+  - Touch mode: the control panel is tall; tap the neck in the upper part of the screen (or hide controls).
   - Touch mode still uses the swipe-across string via `track()` at `lineY()` (0.6 of height, but kept 80 px above the controls panel), ±1.5% band.
 - **Touch mode:** pointer events on the canvas; neck half sets the note directly, strum half reuses `track()`.
 - **Audio unlock (iPhone):** `navigator.audioSession.type='playback'` (Safari 17+) so the silent switch doesn't mute; `unlock()` resumes the context + plays a silent sample inside a tap; any later tap re-unlocks if suspended. Start buttons and the Test sound button play a note so the user can confirm audio separately from tracking. Status shows "Sound is paused: tap the screen" if the context isn't running.
@@ -35,7 +36,7 @@ Prototype of a camera-controlled air guitar for phones. Everything lives in `ind
 
 ## Testing
 
-Build label: bump `Build N · date` (status line + intro) on every push so the user can tell if Safari served a cached copy (Pages caches ~10 min). Current: Build 8.
+Build label: bump `Build N · date` (status line + intro) on every push so the user can tell if Safari served a cached copy (Pages caches ~10 min). Current: Build 9.
 
 Live build: https://mechaforce.github.io/airguitar/ (GitHub Pages from `main`). After every push, post this link in the reply so the user can open it on their phone.
 
